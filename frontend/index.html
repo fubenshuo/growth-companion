@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>成长陪伴 · MVP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #eef1e6;
+    --panel: #faf8f1;
+    --ink: #212b1f;
+    --ink-soft: #5b6355;
+    --line: #dde2d2;
+    --forest: #2f4b3c;
+    --gold: #d9a441;
+    --gold-soft: #f0debb;
+  }
+  *{ box-sizing:border-box; }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:'Work Sans', sans-serif;
+    min-height:100vh;
+    display:flex;
+    align-items:stretch;
+    justify-content:center;
+    padding:32px 16px;
+  }
+  .app{
+    width:100%;
+    max-width:960px;
+    display:grid;
+    grid-template-columns:240px 1fr;
+    gap:20px;
+  }
+  @media (max-width:720px){
+    .app{ grid-template-columns:1fr; }
+  }
+  /* ---- 左侧话题书架 ---- */
+  .shelf{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:18px;
+    padding:18px;
+  }
+  .shelf h2{
+    font-family:'Fraunces', serif;
+    font-size:20px;
+    font-weight:600;
+    margin:2px 0 14px;
+  }
+  .topic-card{
+    display:block;
+    width:100%;
+    text-align:left;
+    background:transparent;
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:12px 14px;
+    margin-bottom:10px;
+    cursor:pointer;
+    font-family:inherit;
+    color:var(--ink);
+    transition:border-color .15s, background .15s;
+  }
+  .topic-card:hover{ border-color:var(--gold); }
+  .topic-card.active{ background:var(--forest); border-color:var(--forest); color:#fff; }
+  .topic-card .name{ font-weight:600; font-size:14.5px; line-height:1.4; }
+  .topic-card .tags{ font-size:12px; opacity:.7; margin-top:4px; }
+  /* ---- 主面板 ---- */
+  .main{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:18px;
+    display:flex;
+    flex-direction:column;
+    min-height:560px;
+    overflow:hidden;
+  }
+  .main-header{
+    padding:18px 22px 14px;
+    border-bottom:1px solid var(--line);
+  }
+  .main-header .title{
+    font-family:'Fraunces', serif;
+    font-weight:600;
+    font-size:19px;
+  }
+  .main-header .subtitle{
+    font-size:12.5px;
+    color:var(--ink-soft);
+    margin-top:2px;
+  }
+  /* ---- 成长小径 progress path (signature element) ---- */
+  .path{
+    display:flex;
+    align-items:center;
+    padding:16px 22px 4px;
+    gap:0;
+  }
+  .stone-wrap{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    flex:1;
+    position:relative;
+  }
+  .stone{
+    width:26px; height:26px;
+    border-radius:50%;
+    background:#fff;
+    border:2px solid var(--line);
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:600;
+    color:var(--ink-soft);
+    z-index:1;
+    transition:all .2s;
+  }
+  .stone-wrap.done .stone{ background:var(--gold); border-color:var(--gold); color:#fff; }
+  .stone-wrap.current .stone{ background:var(--forest); border-color:var(--forest); color:#fff; box-shadow:0 0 0 4px var(--gold-soft); }
+  .stone-label{ font-size:10.5px; color:var(--ink-soft); margin-top:5px; white-space:nowrap; }
+  .track{
+    position:absolute;
+    top:13px; left:50%; width:100%;
+    height:2px;
+    background:var(--line);
+    z-index:0;
+  }
+  .stone-wrap.done .track, .stone-wrap.current .track{ background:var(--gold); }
+  .stone-wrap:last-child .track{ display:none; }
+  /* ---- 聊天区 ---- */
+  .chat{
+    flex:1;
+    overflow-y:auto;
+    padding:14px 22px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  .bubble{
+    max-width:78%;
+    padding:10px 14px;
+    border-radius:14px;
+    font-size:14px;
+    line-height:1.55;
+  }
+  .bubble.ai{
+    align-self:flex-start;
+    background:#fff;
+    border:1px solid var(--line);
+    border-bottom-left-radius:4px;
+  }
+  .bubble.user{
+    align-self:flex-end;
+    background:var(--forest);
+    color:#fff;
+    border-bottom-right-radius:4px;
+  }
+  .empty-hint{
+    margin:auto;
+    color:var(--ink-soft);
+    font-size:13px;
+    text-align:center;
+  }
+  /* ---- 输入区 ---- */
+  .composer{
+    display:flex;
+    gap:8px;
+    padding:14px 18px;
+    border-top:1px solid var(--line);
+  }
+  .composer input{
+    flex:1;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:10px 12px;
+    font-family:inherit;
+    font-size:14px;
+    background:#fff;
+  }
+  .composer input:focus{ outline:2px solid var(--gold); outline-offset:1px; }
+  .composer button{
+    border:none;
+    background:var(--forest);
+    color:#fff;
+    padding:0 18px;
+    border-radius:10px;
+    font-family:inherit;
+    font-weight:500;
+    font-size:14px;
+    cursor:pointer;
+  }
+  .composer button:disabled{ opacity:.5; cursor:not-allowed; }
+  .composer button:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; }
+  .mock-banner{
+    font-size:11.5px;
+    color:#8a6b1e;
+    background:var(--gold-soft);
+    padding:4px 22px;
+    border-bottom:1px solid var(--line);
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="shelf">
+    <h2>话题书架</h2>
+    <div id="topicList"></div>
+  </div>
+  <div class="main">
+    <div id="mockBanner" class="mock-banner" style="display:none;">
+      当前是 mock 模式：后端没配置大模型 API key，AI 回复直接用脚本原文演示多轮流程。
+    </div>
+    <div class="main-header">
+      <div class="title" id="topicTitle">选一个话题开始聊</div>
+      <div class="subtitle" id="topicSubtitle">从左侧书架挑一个故事</div>
+    </div>
+    <div class="path" id="path"></div>
+    <div class="chat" id="chat">
+      <div class="empty-hint">选择左侧的话题，AI 会先开个头</div>
+    </div>
+    <div class="composer">
+      <input id="input" type="text" placeholder="说点什么…" disabled>
+      <button id="sendBtn" disabled>发送</button>
+    </div>
+  </div>
+</div>
+<script>
+const API_BASE = "http://127.0.0.1:8000"; // 后端跑在别的地址/端口的话改这里
+let state = {
+  sessionId: null,
+  topicId: null,
+  round: 0,
+  totalRounds: 0,
+  finished: false,
+};
+async function loadTopics(){
+  const res = await fetch(`${API_BASE}/api/topics`);
+  const data = await res.json();
+  if(data.mock_mode){
+    document.getElementById('mockBanner').style.display = 'block';
+  }
+  const list = document.getElementById('topicList');
+  list.innerHTML = '';
+  data.topics.forEach(t => {
+    const card = document.createElement('button');
+    card.className = 'topic-card';
+    card.innerHTML = `<div class="name">${t.name}</div><div class="tags">${t.tags.join(' · ')} · 共${t.total_rounds}轮</div>`;
+    card.onclick = () => startTopic(t.id, card);
+    list.appendChild(card);
+  });
+}
+function renderPath(){
+  const path = document.getElementById('path');
+  path.innerHTML = '';
+  for(let i=1; i<=state.totalRounds; i++){
+    const wrap = document.createElement('div');
+    wrap.className = 'stone-wrap';
+    if(i < state.round || (i === state.round && state.finished)) wrap.classList.add('done');
+    else if(i === state.round) wrap.classList.add('current');
+    wrap.innerHTML = `<div class="track"></div><div class="stone">${i}</div><div class="stone-label">第${i}章</div>`;
+    path.appendChild(wrap);
+  }
+}
+function addBubble(role, text){
+  const chat = document.getElementById('chat');
+  const hint = chat.querySelector('.empty-hint');
+  if(hint) hint.remove();
+  const b = document.createElement('div');
+  b.className = `bubble ${role}`;
+  b.textContent = text;
+  chat.appendChild(b);
+  chat.scrollTop = chat.scrollHeight;
+}
+async function startTopic(topicId, cardEl){
+  document.querySelectorAll('.topic-card').forEach(c => c.classList.remove('active'));
+  cardEl.classList.add('active');
+  document.getElementById('chat').innerHTML = '';
+  const res = await fetch(`${API_BASE}/api/start`, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({topic_id: topicId})
+  });
+  const data = await res.json();
+  state.sessionId = data.session_id;
+  state.topicId = topicId;
+  state.round = data.round;
+  state.totalRounds = data.total_rounds;
+  state.finished = data.finished;
+  document.getElementById('topicTitle').textContent = data.topic_name;
+  document.getElementById('topicSubtitle').textContent = `第 ${data.round} / ${data.total_rounds} 章`;
+  renderPath();
+  addBubble('ai', data.reply);
+  document.getElementById('input').disabled = false;
+  document.getElementById('sendBtn').disabled = false;
+}
+async function sendMessage(){
+  const input = document.getElementById('input');
+  const text = input.value.trim();
+  if(!text || !state.sessionId) return;
+  addBubble('user', text);
+  input.value = '';
+  const res = await fetch(`${API_BASE}/api/chat`, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({session_id: state.sessionId, message: text})
+  });
+  const data = await res.json();
+  state.round = data.round;
+  state.finished = data.finished;
+  document.getElementById('topicSubtitle').textContent = data.finished
+    ? `已聊完全部 ${data.total_rounds} 章`
+    : `第 ${data.round} / ${data.total_rounds} 章`;
+  renderPath();
+  addBubble('ai', data.reply);
+}
+document.getElementById('sendBtn').onclick = sendMessage;
+document.getElementById('input').addEventListener('keydown', e => {
+  if(e.key === 'Enter') sendMessage();
+});
+loadTopics();
+</script>
+</body>
+</html>

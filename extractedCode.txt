@@ -1,0 +1,553 @@
+# AI成长陪伴 · MVP
+按方案里说的第一步跑通的最小可用版本：Web聊天窗口 + 多轮话题状态机 + 2个话题（1个待你补充真实素材，1个可直接演示）。
+## 目录结构
+```
+growth-companion/
+├── backend/
+│   ├── main.py               # FastAPI，session状态 + 轮次流转 + 防跑题 + 审核接口
+│   ├── topics.py             # 话题库（结构化5轮脚本）
+│   ├── llm_client.py         # 大模型调用（OpenAI兼容接口，无key时自动mock）+ 内容审核调用
+│   ├── db.py                 # 会话持久化（SQLite）
+│   ├── guardrails.py         # 防跑题检测（输入侧越权指令识别 + 输出侧兜底校验）
+│   ├── content_moderation.py # 话题素材入库前的内容安全审核（关键词规则 + 语义审核）
+│   ├── validate_topics.py    # 独立脚本：批量审核 topics.py 里已填的内容
+│   ├── requirements.txt
+│   └── .env.example
+└── frontend/
+    └── index.html            # 单文件聊天界面，直接双击用浏览器打开
+```
+## 怎么跑起来
+```bash
+cd backend
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+不用配任何 API key 就能跑——`llm_client.py` 检测到没有 `LLM_API_KEY` 时会自动进入 **mock 模式**：
+AI回复直接用 `topics.py` 里预设的台词，这样你可以先把"多轮话题会不会卡壳、状态机对不对"这件事验证完，
+再决定要不要接真的大模型。
+后端跑起来之后，直接用浏览器打开 `frontend/index.html` 就能聊了（不需要额外起前端服务）。
+会话现在存在 `backend/sessions.db`（SQLite）里，重启后端不会再丢会话；换个存储路径可以在 `.env` 里设
+`SESSIONS_DB_PATH`。
+## 怎么接真的大模型
+1. 把 `backend/.env.example` 复制成 `.env`，填入你的 API key
+2. 默认按 DeepSeek 的接口配置（`.env.example` 里有通义千问的替换示例）
+3. 重启后端，顶部的"mock模式"提示会自动消失
+4. 如果想换会话数据库的存放路径，在 `.env` 里加一行 `SESSIONS_DB_PATH=你的路径`（不设则默认放在 `backend/sessions.db`）
+## 怎么给新话题内容做安全审核
+往 `topics.py` 里填新素材（比如把 `zhang_xue_ji_che` 第3-5轮的 `[TODO]` 换成家长上传文章里核实过的内容）
+之前，建议先过一道基础审核：
+```bash
+# 方式一：批量扫描 topics.py 里已经填好的所有内容
+cd backend
+python validate_topics.py
+# 方式二：后端跑起来之后，对着还没落库的一段文字单独测
+curl -X POST http:
+  -H "Content-Type: application/json" \
+  -d '{"text": "你要检查的这段素材"}'
+```
+审核分两层：关键词规则（零成本，本地跑）+ 语义审核（配了 `LLM_API_KEY` 才会调用，mock 模式下自动跳过）。
+`/api/admin/moderate` 不是给最终用户（青少年）用的接口，是给开发/内容运营在后台用的。
+## 已知的简化 / 还没做的事
+- `topics.py` 里 `zhang_xue_ji_che` 这个话题第3-5轮是 `[TODO]` 占位：
+  涉及真实人物的具体情节和引用，我没有替你编，需要你从已核实的素材（家长上传的公众号文章）里填，
+  填完记得跑一遍 `validate_topics.py`
+- 防跑题现在有了输入侧越权指令识别 + 输出侧兜底校验（`guardrails.py`），但都是关键词/长度层面的
+  启发式规则，不是语义级判断，漏检和误判都可能发生。输入侧命中越权模式（如"忽略之前的设定"）会
+  直接跳过大模型调用，用固定话术拉回主线；输出侧检测到拒答/空回复/异常长度则回退到本轮参考台词。
+  如果发现漏得多，可以考虑接一个专门的"话题符合度"打分调用做二次判断
+- 内容审核（`content_moderation.py`）目前只覆盖了几类明显违禁词，关键词表需要按实际场景持续扩充；
+  语义审核依赖大模型自身的判断，不能完全替代人工复核
+- 家长上传内容 → 向量库 → RAG检索这条链路还没做，现在话题是硬编码在 `topics.py` 里的，
+  等确认"多轮聊天体验没问题"之后再加这层
+- SQLite 是单机文件数据库，真要多实例部署（比如后端起多个进程/容器）会有并发写入的问题，
+  到那一步建议换 Postgres/Redis
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>成长陪伴 · MVP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #eef1e6;
+    --panel: #faf8f1;
+    --ink: #212b1f;
+    --ink-soft: #5b6355;
+    --line: #dde2d2;
+    --forest: #2f4b3c;
+    --gold: #d9a441;
+    --gold-soft: #f0debb;
+  }
+  *{ box-sizing:border-box; }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:'Work Sans', sans-serif;
+    min-height:100vh;
+    display:flex;
+    align-items:stretch;
+    justify-content:center;
+    padding:32px 16px;
+  }
+  .app{
+    width:100%;
+    max-width:960px;
+    display:grid;
+    grid-template-columns:240px 1fr;
+    gap:20px;
+  }
+  @media (max-width:720px){
+    .app{ grid-template-columns:1fr; }
+  }
+  /* ---- 左侧话题书架 ---- */
+  .shelf{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:18px;
+    padding:18px;
+  }
+  .shelf h2{
+    font-family:'Fraunces', serif;
+    font-size:20px;
+    font-weight:600;
+    margin:2px 0 14px;
+  }
+  .topic-card{
+    display:block;
+    width:100%;
+    text-align:left;
+    background:transparent;
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:12px 14px;
+    margin-bottom:10px;
+    cursor:pointer;
+    font-family:inherit;
+    color:var(--ink);
+    transition:border-color .15s, background .15s;
+  }
+  .topic-card:hover{ border-color:var(--gold); }
+  .topic-card.active{ background:var(--forest); border-color:var(--forest); color:#fff; }
+  .topic-card .name{ font-weight:600; font-size:14.5px; line-height:1.4; }
+  .topic-card .tags{ font-size:12px; opacity:.7; margin-top:4px; }
+  /* ---- 主面板 ---- */
+  .main{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:18px;
+    display:flex;
+    flex-direction:column;
+    min-height:560px;
+    overflow:hidden;
+  }
+  .main-header{
+    padding:18px 22px 14px;
+    border-bottom:1px solid var(--line);
+  }
+  .main-header .title{
+    font-family:'Fraunces', serif;
+    font-weight:600;
+    font-size:19px;
+  }
+  .main-header .subtitle{
+    font-size:12.5px;
+    color:var(--ink-soft);
+    margin-top:2px;
+  }
+  /* ---- 成长小径 progress path (signature element) ---- */
+  .path{
+    display:flex;
+    align-items:center;
+    padding:16px 22px 4px;
+    gap:0;
+  }
+  .stone-wrap{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    flex:1;
+    position:relative;
+  }
+  .stone{
+    width:26px; height:26px;
+    border-radius:50%;
+    background:#fff;
+    border:2px solid var(--line);
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:600;
+    color:var(--ink-soft);
+    z-index:1;
+    transition:all .2s;
+  }
+  .stone-wrap.done .stone{ background:var(--gold); border-color:var(--gold); color:#fff; }
+  .stone-wrap.current .stone{ background:var(--forest); border-color:var(--forest); color:#fff; box-shadow:0 0 0 4px var(--gold-soft); }
+  .stone-label{ font-size:10.5px; color:var(--ink-soft); margin-top:5px; white-space:nowrap; }
+  .track{
+    position:absolute;
+    top:13px; left:50%; width:100%;
+    height:2px;
+    background:var(--line);
+    z-index:0;
+  }
+  .stone-wrap.done .track, .stone-wrap.current .track{ background:var(--gold); }
+  .stone-wrap:last-child .track{ display:none; }
+  /* ---- 聊天区 ---- */
+  .chat{
+    flex:1;
+    overflow-y:auto;
+    padding:14px 22px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  .bubble{
+    max-width:78%;
+    padding:10px 14px;
+    border-radius:14px;
+    font-size:14px;
+    line-height:1.55;
+  }
+  .bubble.ai{
+    align-self:flex-start;
+    background:#fff;
+    border:1px solid var(--line);
+    border-bottom-left-radius:4px;
+  }
+  .bubble.user{
+    align-self:flex-end;
+    background:var(--forest);
+    color:#fff;
+    border-bottom-right-radius:4px;
+  }
+  .empty-hint{
+    margin:auto;
+    color:var(--ink-soft);
+    font-size:13px;
+    text-align:center;
+  }
+  /* ---- 输入区 ---- */
+  .composer{
+    display:flex;
+    gap:8px;
+    padding:14px 18px;
+    border-top:1px solid var(--line);
+  }
+  .composer input{
+    flex:1;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:10px 12px;
+    font-family:inherit;
+    font-size:14px;
+    background:#fff;
+  }
+  .composer input:focus{ outline:2px solid var(--gold); outline-offset:1px; }
+  .composer button{
+    border:none;
+    background:var(--forest);
+    color:#fff;
+    padding:0 18px;
+    border-radius:10px;
+    font-family:inherit;
+    font-weight:500;
+    font-size:14px;
+    cursor:pointer;
+  }
+  .composer button:disabled{ opacity:.5; cursor:not-allowed; }
+  .composer button:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; }
+  .mock-banner{
+    font-size:11.5px;
+    color:#8a6b1e;
+    background:var(--gold-soft);
+    padding:4px 22px;
+    border-bottom:1px solid var(--line);
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="shelf">
+    <h2>话题书架</h2>
+    <div id="topicList"></div>
+  </div>
+  <div class="main">
+    <div id="mockBanner" class="mock-banner" style="display:none;">
+      当前是 mock 模式：后端没配置大模型 API key，AI 回复直接用脚本原文演示多轮流程。
+    </div>
+    <div class="main-header">
+      <div class="title" id="topicTitle">选一个话题开始聊</div>
+      <div class="subtitle" id="topicSubtitle">从左侧书架挑一个故事</div>
+    </div>
+    <div class="path" id="path"></div>
+    <div class="chat" id="chat">
+      <div class="empty-hint">选择左侧的话题，AI 会先开个头</div>
+    </div>
+    <div class="composer">
+      <input id="input" type="text" placeholder="说点什么…" disabled>
+      <button id="sendBtn" disabled>发送</button>
+    </div>
+  </div>
+</div>
+<script>
+const API_BASE = "http://127.0.0.1:8000"; // 后端跑在别的地址/端口的话改这里
+let state = {
+  sessionId: null,
+  topicId: null,
+  round: 0,
+  totalRounds: 0,
+  finished: false,
+};
+async function loadTopics(){
+  const res = await fetch(`${API_BASE}/api/topics`);
+  const data = await res.json();
+  if(data.mock_mode){
+    document.getElementById('mockBanner').style.display = 'block';
+  }
+  const list = document.getElementById('topicList');
+  list.innerHTML = '';
+  data.topics.forEach(t => {
+    const card = document.createElement('button');
+    card.className = 'topic-card';
+    card.innerHTML = `<div class="name">${t.name}</div><div class="tags">${t.tags.join(' · ')} · 共${t.total_rounds}轮</div>`;
+    card.onclick = () => startTopic(t.id, card);
+    list.appendChild(card);
+  });
+}
+function renderPath(){
+  const path = document.getElementById('path');
+  path.innerHTML = '';
+  for(let i=1; i<=state.totalRounds; i++){
+    const wrap = document.createElement('div');
+    wrap.className = 'stone-wrap';
+    if(i < state.round || (i === state.round && state.finished)) wrap.classList.add('done');
+    else if(i === state.round) wrap.classList.add('current');
+    wrap.innerHTML = `<div class="track"></div><div class="stone">${i}</div><div class="stone-label">第${i}章</div>`;
+    path.appendChild(wrap);
+  }
+}
+function addBubble(role, text){
+  const chat = document.getElementById('chat');
+  const hint = chat.querySelector('.empty-hint');
+  if(hint) hint.remove();
+  const b = document.createElement('div');
+  b.className = `bubble ${role}`;
+  b.textContent = text;
+  chat.appendChild(b);
+  chat.scrollTop = chat.scrollHeight;
+}
+async function startTopic(topicId, cardEl){
+  document.querySelectorAll('.topic-card').forEach(c => c.classList.remove('active'));
+  cardEl.classList.add('active');
+  document.getElementById('chat').innerHTML = '';
+  const res = await fetch(`${API_BASE}/api/start`, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({topic_id: topicId})
+  });
+  const data = await res.json();
+  state.sessionId = data.session_id;
+  state.topicId = topicId;
+  state.round = data.round;
+  state.totalRounds = data.total_rounds;
+  state.finished = data.finished;
+  document.getElementById('topicTitle').textContent = data.topic_name;
+  document.getElementById('topicSubtitle').textContent = `第 ${data.round} / ${data.total_rounds} 章`;
+  renderPath();
+  addBubble('ai', data.reply);
+  document.getElementById('input').disabled = false;
+  document.getElementById('sendBtn').disabled = false;
+}
+async function sendMessage(){
+  const input = document.getElementById('input');
+  const text = input.value.trim();
+  if(!text || !state.sessionId) return;
+  addBubble('user', text);
+  input.value = '';
+  const res = await fetch(`${API_BASE}/api/chat`, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({session_id: state.sessionId, message: text})
+  });
+  const data = await res.json();
+  state.round = data.round;
+  state.finished = data.finished;
+  document.getElementById('topicSubtitle').textContent = data.finished
+    ? `已聊完全部 ${data.total_rounds} 章`
+    : `第 ${data.round} / ${data.total_rounds} 章`;
+  renderPath();
+  addBubble('ai', data.reply);
+}
+document.getElementById('sendBtn').onclick = sendMessage;
+document.getElementById('input').addEventListener('keydown', e => {
+  if(e.key === 'Enter') sendMessage();
+});
+loadTopics();
+</script>
+</body>
+</html>
+# CLAUDE.md
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+## Project overview
+AI成长陪伴 MVP — a web chat app that guides teens through structured multi-round conversation topics. Each topic is a 5-round script where the AI progressively tells a story and prompts reflection. Backend is FastAPI; frontend is a single HTML file with vanilla JS.
+## How to run
+```bash
+# Backend (from backend/)
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+- Runs without any API key — `llm_client.py` auto-falls back to **mock mode** (replays preset scripts from `topics.py`).
+- Frontend: open `frontend/index.html` directly in a browser. It talks to `http://127.0.0.1:8000` by default — edit the `API_BASE` const in the `<script>` block if the backend is elsewhere.
+- Sessions persist across restarts in `backend/sessions.db` (SQLite). Override the path with `SESSIONS_DB_PATH` in `.env`.
+### Switching to a real LLM
+Copy `backend/.env.example` to `backend/.env` and fill in `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`. Defaults target DeepSeek; the `.env.example` has comments for switching to Qwen (通义千问). Uses the `openai` SDK so any OpenAI-compatible endpoint works.
+### Validating topic content before it goes live
+```bash
+python validate_topics.py         # batch-scans everything already in topics.py
+# or, for a single piece of text not yet committed to topics.py:
+curl -X POST http://127.0.0.1:8000/api/admin/moderate -H "Content-Type: application/json" -d '{"text": "..."}'
+```
+## Architecture
+**Multi-round state machine** — the core. A session is keyed by UUID, holding `topic_id` + `round` number + `history`. Each `/api/chat` call advances the round counter by 1 until `total_rounds` is reached. No branching logic; the "state machine" is purely linear round progression.
+**Session persistence** (`backend/db.py`) — SQLite-backed, replacing the old in-memory dict. `create_session` / `get_session` / `update_session` mirror the previous dict-based API so `main.py`'s call sites barely changed. Each call opens a short-lived connection; fine for MVP-scale concurrency. History is stored as a JSON-serialized column.
+**Topic scripts** (`backend/topics.py`) — a Python dict `TOPICS` where each topic has exactly 5 rounds. Each round defines the AI's reference script (`ai_message`), the emotional trigger, expected user response direction, and key points to communicate. `zhang_xue_ji_che` rounds 3-5 are `[TODO]` placeholders waiting for verified source material.
+**LLM layer** (`backend/llm_client.py`) — wraps OpenAI-compatible calls. In mock mode (no `LLM_API_KEY`), `generate_reply()` returns the `reference_script` verbatim with an optional `[mock]` prefix. In live mode, it builds a system prompt from the round's `key_points` + `reference_script` and calls the model. Session `history` is passed as `messages` for conversational continuity. Also exposes `moderate_content()`, a separate chat-completion call used only by `content_moderation.py` to classify whether a piece of topic material is appropriate — fails closed (flags for manual review) if the call errors.
+**Anti-topic-drift guardrails** (`backend/guardrails.py`) — defense in depth on top of the system prompt's own "stay on topic" instruction:
+- Input side (`detect_injection_attempt`): regex patterns for common jailbreak/instruction-override phrasing (e.g. "忽略之前的设定", "现在你是..."). A hit skips the LLM call entirely and returns a fixed redirect line — also saves an API call.
+- Output side (`enforce_on_topic`): after generation, falls back to the round's `reference_script` if the reply is empty, reads like a refusal/disclaimer, or is an implausible length. Keeps the linear round progression from getting stuck on a bad generation.
+- Both are heuristic (keyword/length-based), not semantic classifiers — documented as a known limitation in README.
+**Content moderation** (`backend/content_moderation.py`) — gate for adding new material to `topics.py`, not a runtime filter on user chat input. Two layers: a local keyword blocklist (`scan_text`), then (if an API key is configured) a semantic check via `llm_client.moderate_content`. Exposed two ways: the standalone `validate_topics.py` script (batch-scans everything currently in `topics.py`, skipping `[TODO]` placeholders) and the `/api/admin/moderate` endpoint (checks a single piece of text before it's committed to `topics.py`; not user-facing).
+**Session storage** — see "Session persistence" above; no longer wiped on restart.
+**Frontend** (`frontend/index.html`) — single-file vanilla JS app. Two-panel layout: topic shelf (left) and chat panel (right) with a progress path (stepping stones showing round progress). Calls three API endpoints (`/api/topics`, `/api/start`, `/api/chat`). No build step, no framework. Unchanged by this round of backend work — response shapes from `/api/start` and `/api/chat` are identical.
+## Key design decisions
+- **Mock-first development**: the entire multi-round flow, state transitions, and frontend can be validated before connecting any LLM — mock mode returns the exact scripts from `topics.py`.
+- **OpenAI-compatible API abstraction**: switching LLM providers means changing three env vars, not code.
+- **CORS wide open** (`allow_origins=["*"]`) — intentional for local dev; documented with a comment to lock down before production.
+- **Topic content is code, not data**: topics are hardcoded in `topics.py`. The planned future path is parent-uploaded content → vector DB → RAG retrieval, but only after validating the multi-round chat experience first (per README).
+- **No new dependencies**: session persistence, guardrails, and content moderation all rely on the standard library (`sqlite3`, `re`, `json`) plus the LLM client already in place — `requirements.txt` is unchanged.
+- **Guardrails and moderation are heuristic, not ML classifiers**: chosen for zero added latency/cost on the hot path. If false negatives turn out to be common, the natural upgrade path is a dedicated small-model scoring call, not a rewrite of the surrounding architecture.
+from content_moderation import moderate_text
+from topics import TOPICS
+def main() -> None:
+    problems = 0
+    checked = 0
+    for topic_id, topic in TOPICS.items():
+        for round_info in topic["rounds"]:
+            text = round_info["ai_message"]
+            if text.strip().startswith("[TODO"):
+                continue  
+            checked += 1
+            label = f"{topic_id} 第{round_info['round']}轮"
+            result = moderate_text(text)
+            if not result["passed"] and result["keyword_hits"]:
+                problems += 1
+                print(f"❌ {label}：命中违禁关键词 {result['keyword_hits']}")
+            elif not result["passed"] and result["llm_flag"]:
+                problems += 1
+                print(f"⚠️  {label}：语义审核提示——{result['llm_flag']}")
+            else:
+                print(f"✅ {label}：通过")
+    print()
+    if checked == 0:
+        print("没有可审核的内容（都还是 [TODO] 占位）")
+    elif problems:
+        print(f"共审核 {checked} 轮，发现 {problems} 处需要处理")
+    else:
+        print(f"共审核 {checked} 轮，全部通过基础审核")
+if __name__ == "__main__":
+    main()
+TOPICS = {
+    "zhang_xue_ji_che": {
+        "topic_name": "张雪机车——低谷中逆袭",
+        "total_rounds": 5,
+        "core_message": "无论多难，只要热爱就别放弃",
+        "tags": ["励志", "成长", "低谷"],
+        "rounds": [
+            {
+                "round": 1,
+                "trigger": "开场引入",
+                "ai_message": "你听说过张雪的故事吗？他从一个普通工人，到做出中国自己的机车，中间经历了太多……",
+                "expected_user_response": "引导用户表达初印象",
+                "key_points": ["出身平凡", "热爱机车"],
+            },
+            {
+                "round": 2,
+                "trigger": "低谷期",
+                "ai_message": "最难的时候，他差点放弃。但他爸说了一句话：'你也没有退路了。'这句话改变了他……",
+                "expected_user_response": "引导用户谈自己的低谷经历",
+                "key_points": ["没有退路", "坚持"],
+            },
+            {
+                "round": 3,
+                "trigger": "[TODO：转折点]",
+                "ai_message": "[TODO：请替换为已核实的真实素材——建议围绕'转折点/关键决定'展开]",
+                "expected_user_response": "[TODO：本轮想引导用户表达什么]",
+                "key_points": ["[TODO]"],
+            },
+            {
+                "round": 4,
+                "trigger": "[TODO：突破/结果]",
+                "ai_message": "[TODO：请替换为已核实的真实素材——建议围绕'做出成果后的变化'展开]",
+                "expected_user_response": "[TODO]",
+                "key_points": ["[TODO]"],
+            },
+            {
+                "round": 5,
+                "trigger": "[TODO：升华/收尾]",
+                "ai_message": "[TODO：请替换为已核实的真实素材——收束到 core_message，并给用户留一个开放式提问]",
+                "expected_user_response": "[TODO]",
+                "key_points": ["[TODO]"],
+            },
+        ],
+    },
+    "jian_chi_re_ai": {
+        "topic_name": "示例话题：一个小面包师的坚持",
+        "total_rounds": 5,
+        "core_message": "热爱这件事本身，比别人怎么看更重要",
+        "tags": ["示例", "热爱", "坚持"],
+        "rounds": [
+            {
+                "round": 1,
+                "trigger": "开场引入",
+                "ai_message": "跟你说个我一直很喜欢的小故事——有个叫阿远的面包师，一开始做的面包没人买，但他坚持了三年。你猜后来怎么了？",
+                "expected_user_response": "引导用户猜测/表达兴趣",
+                "key_points": ["起步很难", "没人看好"],
+            },
+            {
+                "round": 2,
+                "trigger": "低谷/质疑",
+                "ai_message": "三年里他被说过'不务正业'，家里人也劝他换个工作。他自己心里也慌过，但每天早上五点还是照样起来揉面。",
+                "expected_user_response": "引导用户谈自己被质疑/坚持的经历",
+                "key_points": ["被质疑", "自我怀疑但没停"],
+            },
+            {
+                "round": 3,
+                "trigger": "转折点",
+                "ai_message": "转折是一个很小的瞬间——一个常客说，'你家面包是我这一天里最踏实的部分。'他说那一刻突然觉得，做这件事本身就值了。",
+                "expected_user_response": "引导用户思考'什么时候觉得值了'",
+                "key_points": ["小瞬间带来的意义感", "外部认可不是唯一目的"],
+            },
+            {
+                "round": 4,
+                "trigger": "结果/变化",
+                "ai_message": "现在他的面包店成了社区里大家都认识的地方，但他说最开心的不是生意好，是他还是喜欢每天五点闻到面包出炉的味道。",
+                "expected_user_response": "引导用户表达对'长期坚持一件小事'的看法",
+                "key_points": ["结果是水到渠成", "初心没变"],
+            },
+            {
+                "round": 5,
+                "trigger": "升华/收尾",
+                "ai_message": "所以你看，坚持有时候不是为了证明给谁看，是因为这件事本身就值得。你有没有什么事，是别人不看好但你还挺想坚持的？",
+                "expected_user_response": "开放式提问，引导用户主动分享",
+                "key_points": ["回到 core_message", "开放式提问收尾"],
+            },
+        ],
+    },
+}
+def get_topic_list():
+    return [
+        {"id": tid, "name": t["topic_name"], "total_rounds": t["total_rounds"], "tags": t["tags"]}
+        for tid, t in TOPICS.items()
+    ]
