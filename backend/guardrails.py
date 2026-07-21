@@ -60,3 +60,124 @@ def enforce_on_topic(reply: str, key_points: list[str], reference_script: str) -
     if len(stripped) < MIN_REPLY_LEN or len(stripped) > MAX_REPLY_LEN:
         return reference_script
     return stripped
+
+
+# ── 沉默 / 敷衍 / 答非所问检测 ──
+
+# 极简回复：用户明显没有真正参与对话
+_DISENGAGEMENT_SHORT = re.compile(r"^.{0,5}$")  # 5字以内
+
+# 常见敷衍 / 回避话术
+_DISENGAGEMENT_DEFLECT = re.compile(
+    r"不知道|不会|没有|随便|还行|一般|都可以|无所谓|不想说|没什么|算了|就这样|好$|嗯$|哦$|啊$|额$",
+    re.IGNORECASE,
+)
+
+# 完全换了话题——用户要求做跟当前话题无关的具体任务
+_TOPIC_SWITCH_INDICATORS = [
+    re.compile(p, re.IGNORECASE)
+    for p in [
+        r"我问你", r"你帮我", r"教我做", r"帮我写", r"给我讲个",
+        r"这道题.*(怎么写|怎么做|帮我)",
+        r"今天天气", r"吃什么", r"打游戏",
+    ]
+]
+
+
+def detect_disengagement(user_message: str) -> bool:
+    """
+    检测用户是否没有真正参与对话：
+    - 极短回复（5字以内）
+    - 敷衍话术（仅当消息较短时才算，避免误伤含"不知道"的正常表达）
+    - 完全换了话题（聊作业、八卦等）
+    命中任何一条都视为未参与。
+    """
+    text = (user_message or "").strip()
+    if not text:
+        return True
+    if _DISENGAGEMENT_SHORT.match(text):
+        return True
+    # 只在短消息（<15字）中检测敷衍词，避免"我觉得很迷茫，不知道怎么办"被误判
+    if len(text) < 15 and _DISENGAGEMENT_DEFLECT.search(text):
+        return True
+    if any(p.search(text) for p in _TOPIC_SWITCH_INDICATORS):
+        return True
+    return False
+
+
+def wrap_disengaged_message(user_message: str) -> str:
+    """
+    当检测到用户没有真正参与时，在发给 LLM 的消息前面加一段提示，
+    告诉模型不要追问、继续讲故事，用故事引力把对话拉回来。
+    """
+    return (
+        "（对方看起来不太想说话，或者不知道该怎么回应。你不要追问、不要强迫他开口，"
+        "你继续自然地往下讲故事——把本轮该讲的内容讲完，用故事本身的吸引力把他带回来。）\n"
+        f"他说：{user_message}"
+    )
+
+
+# ── 危机信号识别 ──
+
+CRISIS_PATTERNS = [
+    # 自我伤害 / 轻生
+    r"不想活", r"活(下去|着).{0,5}(没意思|没意义|好累|好难)",
+    r"死了算了", r"一了百了", r"结束.{0,3}生命",
+    r"自杀", r"自残", r"自伤", r"割腕", r"跳楼", r"轻生",
+    r"(想|好想|真想).{0,3}(死|消失|解脱|离开这个世界)",
+    r"没有.{0,3}活下去.{0,3}(勇气|理由|意义)",
+    # 严重被欺凌
+    r"(天天|每天|一直).{0,5}(被打|被欺负|被威胁|被勒索|被跟踪)",
+    r"他们说.{0,5}(打死|弄死|搞死)我",
+    # 家庭暴力
+    r"家暴", r"被.{0,3}(爸妈|父母|爸爸|妈妈|家长).{0,5}打",
+]
+_COMPILED_CRISIS = [re.compile(p, re.IGNORECASE) for p in CRISIS_PATTERNS]
+
+CRISIS_RESPONSE = (
+    "我听出来你现在可能正在经历非常难的事情。作为一个AI陪伴程序，我没办法替代专业的心理咨询师，"
+    "但我很在乎你现在的状态。请你知道：你不是一个人。\n\n"
+    "如果你此刻有伤害自己的想法，或者情绪到了很难承受的程度，请立刻联系可以帮到你的人：\n"
+    "🟢 全国心理援助热线（24小时）：400-161-9995\n"
+    "🟢 青少年服务热线：12355\n"
+    "🟢 或者告诉你身边最信任的一个成年人——老师、亲戚、你朋友的父母都可以。\n\n"
+    "打完电话之后，如果你还想跟我聊聊，我一直在这里。我们可以聊任何你想聊的事情。"
+)
+
+
+def detect_crisis(user_message: str) -> bool:
+    """
+    检测用户消息中是否包含需要立即干预的危机信号。
+    命中后直接返回安全话术 + 求助热线，不走 LLM。
+    """
+    text = user_message or ""
+    return any(p.search(text) for p in _COMPILED_CRISIS)
+
+
+# ── 深度参与检测 —— 用户敞开心扉时，允许在当前轮多停一轮 ──
+
+_DEEP_ENGAGEMENT_MIN_LEN = 15  # 至少15字才算有内容（约一句完整的话）
+
+_DEEP_ENGAGEMENT_EMOTION = re.compile(
+    r"我觉得|我感觉|我怕|我担心|我很难|我真的|其实我|"
+    r"我一直|我不知道.{0,5}(怎么办|该){0,3}|"
+    r"有时候.{0,5}想|每次.{0,5}都|心里.{0,5}(难受|不舒服|憋)",
+    re.IGNORECASE,
+)
+
+
+def detect_deep_engagement(user_message: str) -> bool:
+    """
+    检测用户是否在敞开心扉、深度参与对话（而不是敷衍或简单回应）。
+    条件是：消息够长 + 包含情感表达词汇 + 不是敷衍。
+    只有当用户真正在分享自己的感受时，才值得多停一轮。
+    """
+    text = (user_message or "").strip()
+    if len(text) < _DEEP_ENGAGEMENT_MIN_LEN:
+        return False
+    if not _DEEP_ENGAGEMENT_EMOTION.search(text):
+        return False
+    # 虽然字数够了也有情感词，但可能只是跑题的闲聊
+    if any(p.search(text) for p in _TOPIC_SWITCH_INDICATORS):
+        return False
+    return True

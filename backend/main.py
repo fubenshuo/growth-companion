@@ -20,6 +20,10 @@ app.add_middleware(
 
 db.init_db()
 
+# 轮次停留追踪：当用户在某轮敞开心扉时，允许停一轮不推进。
+# key: session_id, value: 已经停留过的轮次编号（每个 session 每轮最多停一次）
+_STAY_TRACKER: dict[str, int] = {}
+
 
 class StartRequest(BaseModel):
     topic_id: str
@@ -87,10 +91,32 @@ def chat(req: ChatRequest):
     current_round = session["round"]
     round_info = _round_data(topic, current_round)
 
-    # 防跑题第一步（输入侧）：命中越权指令模式就不调用大模型，直接用固定话术带回主线
+    # ── 第一道闸门：危机信号检测 ──
+    # 优先级最高，命中后直接返回安全话术 + 求助热线，不推进话题
+    if guardrails.detect_crisis(req.message):
+        history = session["history"] + [
+            {"role": "user", "content": req.message},
+            {"role": "assistant", "content": guardrails.CRISIS_RESPONSE},
+        ]
+        # 危机干预时不推进轮次，留在当前轮等用户
+        db.update_session(req.session_id, current_round, history, False)
+        return {
+            "reply": guardrails.CRISIS_RESPONSE,
+            "round": current_round,
+            "total_rounds": topic["total_rounds"],
+            "topic_name": topic["topic_name"],
+            "finished": False,
+            "crisis": True,
+        }
+
+    # ── 第二道闸门：越权指令检测 ──
     if guardrails.detect_injection_attempt(req.message):
         reply = guardrails.REDIRECT_MESSAGE
     else:
+        user_message = req.message
+        if guardrails.detect_disengagement(user_message):
+            user_message = guardrails.wrap_disengaged_message(user_message)
+
         reply = llm_client.generate_reply(
             topic_name=topic["topic_name"],
             current_round=current_round,
@@ -98,17 +124,37 @@ def chat(req: ChatRequest):
             key_points=round_info["key_points"],
             reference_script=round_info["ai_message"],
             chat_history=session["history"],
-            user_message=req.message,
+            user_message=user_message,
         )
-        # 防跑题第二步（输出侧）：回复异常就回退到本轮参考台词
         reply = guardrails.enforce_on_topic(reply, round_info["key_points"], round_info["ai_message"])
+
+    # ── 深度参与检测：用户敞开心扉时多停一轮 ──
+    # 每轮最多额外停一轮，不会无限循环
+    stayed = _STAY_TRACKER.get(req.session_id)
+    deep = guardrails.detect_deep_engagement(req.message)
+    should_stay = (
+        deep
+        and current_round < topic["total_rounds"]
+        and stayed != current_round
+    )
+
+    if should_stay:
+        _STAY_TRACKER[req.session_id] = current_round
+        reply += "\n\n（你能再多说一点吗？我真的很想听听你的想法。）"
 
     history = session["history"] + [
         {"role": "user", "content": req.message},
         {"role": "assistant", "content": reply},
     ]
-    finished = current_round >= topic["total_rounds"]
-    next_round = current_round if finished else current_round + 1
+
+    if should_stay:
+        # 多停一轮，不推进
+        next_round = current_round
+        finished = False
+    else:
+        finished = current_round >= topic["total_rounds"]
+        next_round = current_round if finished else current_round + 1
+
     db.update_session(req.session_id, next_round, history, finished)
 
     return {

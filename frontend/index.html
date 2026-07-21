@@ -70,6 +70,24 @@
   .topic-card.active{ background:var(--forest); border-color:var(--forest); color:#fff; }
   .topic-card .name{ font-weight:600; font-size:14.5px; line-height:1.4; }
   .topic-card .tags{ font-size:12px; opacity:.7; margin-top:4px; }
+  /* 话题分组标签 */
+  .category-label{
+    font-size:11px; font-weight:600; text-transform:uppercase;
+    letter-spacing:.06em; color:var(--ink-soft);
+    padding:12px 0 6px; margin-top:2px;
+    border-top:1px solid var(--line);
+  }
+  .category-label:first-of-type{ border-top:none; margin-top:0; padding-top:4px; }
+  /* 心情推荐 */
+  .mood-picker{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+  .mood-btn{
+    font-size:11.5px; padding:6px 10px; border-radius:20px;
+    border:1px solid var(--line); background:#fff; color:var(--ink);
+    cursor:pointer; font-family:inherit; transition:all .15s;
+    white-space:nowrap;
+  }
+  .mood-btn:hover{ border-color:var(--gold); background:var(--gold-soft); }
+  .shelf-divider{ height:1px; background:var(--line); margin:10px 0 6px; }
   /* ---- 主面板 ---- */
   .main{
     background:var(--panel);
@@ -207,7 +225,15 @@
 <body>
 <div class="app">
   <div class="shelf">
-    <h2>话题书架</h2>
+    <h2>今天想聊点什么？</h2>
+    <div class="mood-picker" id="moodPicker">
+      <button class="mood-btn" data-topic="ni_ning_li_tai_tou">😕 有点迷茫</button>
+      <button class="mood-btn" data-topic="xue_ya_jiao_lv">😰 压力好大</button>
+      <button class="mood-btn" data-topic="you_yi_po_lie">💔 跟人相处有点难</button>
+      <button class="mood-btn" data-topic="qin_zi_wu_jie">🏠 在家不太开心</button>
+      <button class="mood-btn" data-topic="jian_chi_re_ai">✨ 随便聊聊</button>
+    </div>
+    <div class="shelf-divider"></div>
     <div id="topicList"></div>
   </div>
   <div class="main">
@@ -237,22 +263,61 @@ let state = {
   totalRounds: 0,
   finished: false,
 };
+const CATEGORIES = {
+  "校园关系": ["lie_feng_zhong_de_guang", "hua_kai_you_shi", "you_yi_po_lie"],
+  "自我成长": ["zi_wo_ren_tong", "jian_chi_re_ai"],
+  "学业职业": ["xue_ya_jiao_lv", "ni_ning_li_tai_tou"],
+  "家庭":     ["qin_zi_wu_jie"],
+};
+
 async function loadTopics(){
   const res = await fetch(`${API_BASE}/api/topics`);
   const data = await res.json();
   if(data.mock_mode){
     document.getElementById('mockBanner').style.display = 'block';
   }
+
+  // 建立 id → topic 的索引
+  const byId = {};
+  data.topics.forEach(t => { byId[t.id] = t; });
+
+  // 按分类分组渲染
   const list = document.getElementById('topicList');
   list.innerHTML = '';
-  data.topics.forEach(t => {
-    const card = document.createElement('button');
-    card.className = 'topic-card';
-    card.innerHTML = `<div class="name">${t.name}</div><div class="tags">${t.tags.join(' · ')} · 共${t.total_rounds}轮</div>`;
-    card.onclick = () => startTopic(t.id, card);
-    list.appendChild(card);
-  });
+  for(const [cat, ids] of Object.entries(CATEGORIES)){
+    const label = document.createElement('div');
+    label.className = 'category-label';
+    label.textContent = cat;
+    list.appendChild(label);
+
+    ids.forEach(tid => {
+      const t = byId[tid];
+      if(!t) return;
+      const card = document.createElement('button');
+      card.className = 'topic-card';
+      card.dataset.topicId = tid;
+      card.innerHTML = `<div class="name">${t.name}</div><div class="tags">${t.tags.join(' · ')} · 共${t.total_rounds}轮</div>`;
+      card.onclick = () => startTopic(t.id, card);
+      list.appendChild(card);
+    });
+  }
 }
+
+// 心情推荐按钮
+function findTopicCard(topicId){
+  return document.querySelector(`.topic-card[data-topic-id="${topicId}"]`);
+}
+document.getElementById('moodPicker').addEventListener('click', e => {
+  const btn = e.target.closest('.mood-btn');
+  if(!btn) return;
+  const tid = btn.dataset.topic;
+  const card = findTopicCard(tid);
+  if(card){
+    card.scrollIntoView({behavior:'smooth', block:'center'});
+    card.style.boxShadow = '0 0 0 3px var(--gold)';
+    setTimeout(() => { card.style.boxShadow = ''; }, 2000);
+  }
+});
 function renderPath(){
   const path = document.getElementById('path');
   path.innerHTML = '';
