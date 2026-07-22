@@ -181,3 +181,36 @@ def detect_deep_engagement(user_message: str) -> bool:
     if any(p.search(text) for p in _TOPIC_SWITCH_INDICATORS):
         return False
     return True
+
+
+# ── 情绪识别 —— 让同一个话题对不同情绪产生不同的对话风格 ──
+
+_EMOTION_KEYWORDS: dict[str, list[re.Pattern]] = {
+    "sad":     [re.compile(p, re.IGNORECASE) for p in [
+        r"难过", r"伤心", r"哭了?", r"失落", r"绝望", r"好累", r"撑不住",
+        r"崩溃", r"想放弃", r"没意思", r"好难", r"很累", r"我好差",
+    ]],
+    "angry":   [re.compile(p, re.IGNORECASE) for p in [
+        r"凭什么", r"不公平", r"气死", r"太过分", r"欺负人", r"针对我",
+        r"故意的", r"他们凭", r"恨", r"不甘心",
+    ]],
+    "anxious": [re.compile(p, re.IGNORECASE) for p in [
+        r"紧张", r"担心", r"害怕", r"焦虑", r"睡不着", r"心慌",
+        r"怎么办", r"万一", r"压力好大", r"很慌", r"不知道.{0,3}(怎么|该)",
+    ]],
+    "happy":   [re.compile(p, re.IGNORECASE) for p in [
+        r"开心", r"哈哈", r"太好了", r"喜欢", r"有意思", r"有趣",
+        r"好棒", r"真好", r"谢谢", r"😊", r"😂",
+    ]],
+}
+
+
+def detect_emotion(user_message: str) -> str:
+    """
+    识别用户当前情绪，返回 sad / angry / anxious / happy / neutral。
+    用于调整 AI 的回复语气和节奏。
+    """
+    text = user_message or ""
+    scores = {e: sum(1 for p in pats if p.search(text)) for e, pats in _EMOTION_KEYWORDS.items()}
+    best = max(scores, key=scores.get)
+    return best if scores[best] > 0 else "neutral"

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>成长陪伴 · 家长看板</title>
+<style>
+  :root{
+    --bg: #eef1e6; --panel: #faf8f1; --ink: #212b1f;
+    --ink-soft: #5b6355; --line: #dde2d2; --forest: #2f4b3c;
+    --gold: #d9a441; --gold-soft: #f0debb;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'Work Sans',sans-serif; min-height:100vh;
+    display:flex; justify-content:center; padding:40px 16px;
+  }
+  .container{ width:100%; max-width:640px; }
+  h1{ font-family:'Fraunces',serif; font-size:24px; margin-bottom:8px; }
+  .subtitle{ color:var(--ink-soft); font-size:14px; margin-bottom:28px; }
+  .card{
+    background:var(--panel); border:1px solid var(--line);
+    border-radius:16px; padding:20px 24px; margin-bottom:16px;
+  }
+  .card h3{ font-size:13px; text-transform:uppercase; letter-spacing:.06em;
+    color:var(--ink-soft); margin-bottom:12px; }
+  .stat-row{ display:flex; gap:24px; flex-wrap:wrap; }
+  .stat{ flex:1; min-width:100px; }
+  .stat .num{ font-family:'Fraunces',serif; font-size:32px; font-weight:700;
+    color:var(--forest); }
+  .stat .label{ font-size:12px; color:var(--ink-soft); margin-top:2px; }
+  .topic-tag{
+    display:inline-block; background:var(--gold-soft); color:var(--ink);
+    padding:4px 10px; border-radius:12px; font-size:12px; margin:3px 4px 3px 0;
+  }
+  .hint-box{
+    background:#fff; border:1px solid var(--line); border-radius:10px;
+    padding:12px 16px; font-size:13px; line-height:1.6; color:var(--ink-soft);
+    margin-top:8px;
+  }
+  .privacy-note{
+    font-size:11px; color:var(--ink-soft); text-align:center;
+    margin-top:24px; padding:12px; border-top:1px solid var(--line);
+  }
+  .empty{ color:var(--ink-soft); font-size:13px; text-align:center; padding:40px 0; }
+  input{
+    width:100%; border:1px solid var(--line); border-radius:10px;
+    padding:12px 16px; font-size:14px; font-family:inherit; margin-bottom:12px;
+  }
+  button{
+    background:var(--forest); color:#fff; border:none; padding:10px 24px;
+    border-radius:10px; font-size:14px; font-family:inherit; cursor:pointer;
+  }
+  button:hover{ opacity:.9; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🌱 成长陪伴 · 家长看板</h1>
+  <p class="subtitle">了解孩子的成长轨迹，不查看对话内容（隐私优先）</p>
+
+  <div class="card">
+    <h3>📊 孩子标识</h3>
+    <p style="font-size:12px;color:var(--ink-soft);margin-bottom:8px;">
+      请输入孩子在成长陪伴页面右上角显示的"用户ID"
+    </p>
+    <input id="uidInput" type="text" placeholder="粘贴用户ID…">
+    <button onclick="loadDashboard()">查看</button>
+  </div>
+
+  <div id="result"></div>
+
+  <div class="privacy-note">
+    🔒 隐私优先：我们不存储对话内容，看板仅展示统计数据。
+    <br>所有数据存储在本地 SQLite 数据库中，不上传云端。
+  </div>
+</div>
+
+<script>
+const API_BASE = "http://127.0.0.1:8000";
+
+async function loadDashboard(){
+  const uid = document.getElementById('uidInput').value.trim();
+  if(!uid) return;
+  const res = await fetch(`${API_BASE}/api/parent/dashboard?user_id=${encodeURIComponent(uid)}`);
+  const data = await res.json();
+  if(data.error){ document.getElementById('result').innerHTML = `<div class="card"><div class="empty">未找到该用户的数据</div></div>`; return; }
+  document.getElementById('result').innerHTML = `
+    <div class="card">
+      <h3>📈 成长概览</h3>
+      <div class="stat-row">
+        <div class="stat"><div class="num">${data.total_sessions}</div><div class="label">累计对话次数</div></div>
+        <div class="stat"><div class="num">${data.topics_explored}</div><div class="label">探索话题数</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>📝 最近聊过的话题</h3>
+      ${data.recent_topics?.length ? data.recent_topics.map(t => `<span class="topic-tag">${t}</span>`).join('') : '<div class="empty">暂无记录</div>'}
+    </div>
+    ${data.emotional_hint ? `
+    <div class="card">
+      <h3>💭 情绪观察</h3>
+      <div class="hint-box">${data.emotional_hint}</div>
+    </div>` : ''}
+    <div class="privacy-note" style="margin-top:8px;border-top:none;">
+      💡 提示：在孩子的设备上打开成长陪伴页面，按 F12 打开控制台，输入 <code>localStorage.getItem('gc_uid')</code> 即可获取用户ID。
+    </div>
+  `;
+}
+</script>
+</body>
+</html>

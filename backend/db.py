@@ -42,6 +42,16 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_profiles (
+                user_id    TEXT PRIMARY KEY,
+                profile    TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
         conn.commit()
     finally:
         conn.close()
@@ -96,6 +106,41 @@ def update_session(session_id: str, round_num: int, history: list, finished: boo
             WHERE session_id = ?
             """,
             (round_num, json.dumps(history, ensure_ascii=False), int(finished), _now(), session_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ── 用户画像（跨会话记忆）──
+
+def get_profile(user_id: str) -> dict:
+    """获取用户画像，不存在则返回空 dict。"""
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT profile FROM user_profiles WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return {}
+    return json.loads(row["profile"])
+
+
+def upsert_profile(user_id: str, profile: dict) -> None:
+    """创建或更新用户画像。"""
+    conn = _connect()
+    try:
+        now = _now()
+        conn.execute(
+            """
+            INSERT INTO user_profiles (user_id, profile, created_at, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET profile = ?, updated_at = ?
+            """,
+            (user_id, json.dumps(profile, ensure_ascii=False), now, now,
+             json.dumps(profile, ensure_ascii=False), now),
         )
         conn.commit()
     finally:

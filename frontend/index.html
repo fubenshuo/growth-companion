@@ -18,16 +18,17 @@
     --gold-soft: #f0debb;
   }
   *{ box-sizing:border-box; }
-  body{
-    margin:0;
+  html,body{
+    margin:0; padding:0; height:100vh; overflow:hidden;
     background:var(--bg);
     color:var(--ink);
     font-family:'Work Sans', sans-serif;
-    min-height:100vh;
+  }
+  body{
     display:flex;
     align-items:stretch;
     justify-content:center;
-    padding:32px 16px;
+    padding:24px 16px;
   }
   .app{
     width:100%;
@@ -35,6 +36,8 @@
     display:grid;
     grid-template-columns:240px 1fr;
     gap:20px;
+    height:100%;
+    max-height:100%;
   }
   @media (max-width:720px){
     .app{ grid-template-columns:1fr; }
@@ -44,13 +47,20 @@
     background:var(--panel);
     border:1px solid var(--line);
     border-radius:18px;
-    padding:18px;
+    display:flex; flex-direction:column;
+    overflow:hidden;
+  }
+  .shelf-header{
+    padding:18px 18px 8px; flex-shrink:0;
   }
   .shelf h2{
     font-family:'Fraunces', serif;
-    font-size:20px;
-    font-weight:600;
-    margin:2px 0 14px;
+    font-size:18px; font-weight:600;
+    margin:2px 0 10px;
+  }
+  .shelf-body{
+    flex:1; overflow-y:auto; padding:0 18px 18px;
+    scroll-behavior:smooth;
   }
   .topic-card{
     display:block;
@@ -95,8 +105,8 @@
     border-radius:18px;
     display:flex;
     flex-direction:column;
-    min-height:560px;
     overflow:hidden;
+    height:100%;
   }
   .main-header{
     padding:18px 22px 14px;
@@ -112,11 +122,12 @@
     color:var(--ink-soft);
     margin-top:2px;
   }
+  .main-top{ flex-shrink:0; }
   /* ---- 成长小径 progress path (signature element) ---- */
   .path{
     display:flex;
     align-items:center;
-    padding:16px 22px 4px;
+    padding:14px 22px 4px;
     gap:0;
   }
   .stone-wrap{
@@ -149,6 +160,7 @@
   }
   .stone-wrap.done .track, .stone-wrap.current .track{ background:var(--gold); }
   .stone-wrap:last-child .track{ display:none; }
+  .main-header, .mock-banner, .path, .composer{ flex-shrink:0; }
   /* ---- 聊天区 ---- */
   .chat{
     flex:1;
@@ -157,7 +169,62 @@
     display:flex;
     flex-direction:column;
     gap:10px;
+    scroll-behavior:smooth;
+    -webkit-overflow-scrolling:touch;
   }
+  .chat::-webkit-scrollbar{ width:5px; }
+  .chat::-webkit-scrollbar-thumb{ background:var(--line); border-radius:10px; }
+  /* 打字指示器 */
+  .typing-indicator{
+    align-self:flex-start; display:flex; gap:5px; padding:10px 14px;
+  }
+  .typing-indicator span{
+    width:7px; height:7px; background:var(--ink-soft); border-radius:50%;
+    animation: bounce 1.2s infinite;
+  }
+  .typing-indicator span:nth-child(2){ animation-delay:.2s; }
+  .typing-indicator span:nth-child(3){ animation-delay:.4s; }
+  @keyframes bounce{
+    0%,60%,100%{ transform:translateY(0); opacity:.3; }
+    30%{ transform:translateY(-6px); opacity:1; }
+  }
+  /* 庆祝粒子 */
+  .confetti{
+    position:fixed; pointer-events:none; z-index:999;
+    animation: fall 2s ease-out forwards;
+  }
+  @keyframes fall{
+    0%{ transform:translateY(0) rotate(0); opacity:1; }
+    100%{ transform:translateY(100vh) rotate(720deg); opacity:0; }
+  }
+  /* 自定义话题输入 */
+  .custom-topic{ margin-top:12px; }
+  .custom-topic input{
+    width:100%; border:1px dashed var(--line); border-radius:10px;
+    padding:8px 10px; font-size:12px; font-family:inherit;
+    background:transparent; color:var(--ink);
+  }
+  .custom-topic input:focus{ outline:2px solid var(--gold); outline-offset:1px; }
+  .custom-topic button{
+    width:100%; margin-top:6px; border:1px solid var(--forest); background:transparent;
+    color:var(--forest); padding:6px; border-radius:10px; font-size:12px;
+    cursor:pointer; font-family:inherit; transition:all .15s;
+  }
+  .custom-topic button:hover{ background:var(--forest); color:#fff; }
+  /* 用户ID */
+  .user-id-row{
+    margin-top:12px; padding-top:10px; border-top:1px solid var(--line);
+    display:flex; align-items:center; gap:6px;
+  }
+  .user-id-row .uid-label{ font-size:10px; color:var(--ink-soft); }
+  .user-id-row .uid-text{
+    font-size:10px; color:var(--ink-soft); font-family:monospace;
+    background:#fff; padding:3px 6px; border-radius:6px;
+    cursor:pointer; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    border:1px solid transparent; transition:all .15s;
+  }
+  .user-id-row .uid-text:hover{ border-color:var(--gold); }
+  .uid-copied{ color:var(--forest)!important; font-weight:600; }
   .bubble{
     max-width:78%;
     padding:10px 14px;
@@ -213,6 +280,22 @@
   }
   .composer button:disabled{ opacity:.5; cursor:not-allowed; }
   .composer button:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; }
+  /* 麦克风按钮 */
+  .mic-btn{
+    border:none; background:#fff; color:var(--ink-soft);
+    width:40px; height:40px; border-radius:50%; cursor:pointer;
+    font-size:18px; border:1px solid var(--line); transition:all .2s;
+    flex-shrink:0;
+  }
+  .mic-btn:hover{ border-color:var(--forest); color:var(--forest); }
+  .mic-btn.recording{
+    background:#e53e3e; color:#fff; border-color:#e53e3e;
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse{
+    0%,100%{ box-shadow:0 0 0 0 rgba(229,62,62,.4); }
+    50%{ box-shadow:0 0 0 10px rgba(229,62,62,0); }
+  }
   .mock-banner{
     font-size:11.5px;
     color:#8a6b1e;
@@ -220,27 +303,71 @@
     padding:4px 22px;
     border-bottom:1px solid var(--line);
   }
+  /* 总结面板 */
+  .summary-panel{
+    margin:14px 22px; padding:16px 18px;
+    background:linear-gradient(135deg, var(--gold-soft) 0%, #faf8f1 100%);
+    border:1px solid var(--gold); border-radius:14px;
+    font-size:13.5px; line-height:1.7; color:var(--ink);
+  }
+  .summary-panel .summary-title{
+    font-family:'Fraunces', serif; font-weight:600; font-size:15px; margin-bottom:6px;
+  }
+  /* 推荐话题 */
+  .suggestions{ margin:8px 22px 16px; }
+  .suggestions .sug-title{ font-size:12px; color:var(--ink-soft); margin-bottom:6px; }
+  .sug-cards{ display:flex; gap:8px; flex-wrap:wrap; }
+  .sug-card{
+    background:#fff; border:1px solid var(--line); border-radius:10px;
+    padding:10px 14px; cursor:pointer; font-family:inherit; font-size:13px;
+    color:var(--ink); text-align:left; transition:all .15s;
+  }
+  .sug-card:hover{ border-color:var(--forest); }
+  .sug-card .sug-name{ font-weight:600; }
+  .sug-card .sug-tags{ font-size:11px; color:var(--ink-soft); margin-top:2px; }
+  /* 导出按钮 */
+  .export-btn{
+    font-size:11px; padding:4px 10px; border-radius:14px;
+    border:1px solid var(--line); background:transparent; color:var(--ink-soft);
+    cursor:pointer; font-family:inherit; float:right; margin-top:-2px;
+    transition:all .15s;
+  }
+  .export-btn:hover{ border-color:var(--forest); color:var(--forest); }
+
 </style>
 </head>
 <body>
 <div class="app">
   <div class="shelf">
-    <h2>今天想聊点什么？</h2>
-    <div class="mood-picker" id="moodPicker">
-      <button class="mood-btn" data-topic="ni_ning_li_tai_tou">😕 有点迷茫</button>
-      <button class="mood-btn" data-topic="xue_ya_jiao_lv">😰 压力好大</button>
-      <button class="mood-btn" data-topic="you_yi_po_lie">💔 跟人相处有点难</button>
-      <button class="mood-btn" data-topic="qin_zi_wu_jie">🏠 在家不太开心</button>
-      <button class="mood-btn" data-topic="jian_chi_re_ai">✨ 随便聊聊</button>
+    <div class="shelf-header">
+      <h2>今天想聊点什么？</h2>
+      <div class="mood-picker" id="moodPicker">
+        <button class="mood-btn" data-topic="ni_ning_li_tai_tou">😕 有点迷茫</button>
+        <button class="mood-btn" data-topic="xue_ya_jiao_lv">😰 压力好大</button>
+        <button class="mood-btn" data-topic="you_yi_po_lie">💔 跟人相处有点难</button>
+        <button class="mood-btn" data-topic="qin_zi_wu_jie">🏠 在家不太开心</button>
+        <button class="mood-btn" data-topic="jian_chi_re_ai">✨ 随便聊聊</button>
+      </div>
     </div>
-    <div class="shelf-divider"></div>
-    <div id="topicList"></div>
+    <div class="shelf-body">
+      <div class="shelf-divider"></div>
+      <div id="topicList"></div>
+      <div class="custom-topic">
+        <input id="customInput" type="text" placeholder="或者写下你的困扰，AI 为你生成专属话题…">
+        <button id="customBtn">✨ 生成专属话题</button>
+      </div>
+      <div class="user-id-row">
+        <span class="uid-label">🆔</span>
+        <span class="uid-text" id="uidDisplay" title="点击复制用户ID，用于家长看板"></span>
+      </div>
+    </div>
   </div>
   <div class="main">
     <div id="mockBanner" class="mock-banner" style="display:none;">
       当前是 mock 模式：后端没配置大模型 API key，AI 回复直接用脚本原文演示多轮流程。
     </div>
     <div class="main-header">
+      <button class="export-btn" id="exportBtn" style="display:none;" title="导出对话记录">📥 导出对话</button>
       <div class="title" id="topicTitle">选一个话题开始聊</div>
       <div class="subtitle" id="topicSubtitle">从左侧书架挑一个故事</div>
     </div>
@@ -249,6 +376,7 @@
       <div class="empty-hint">选择左侧的话题，AI 会先开个头</div>
     </div>
     <div class="composer">
+      <button class="mic-btn" id="micBtn" title="语音输入" disabled>🎤</button>
       <input id="input" type="text" placeholder="说点什么…" disabled>
       <button id="sendBtn" disabled>发送</button>
     </div>
@@ -256,6 +384,30 @@
 </div>
 <script>
 const API_BASE = "http://127.0.0.1:8000"; // 后端跑在别的地址/端口的话改这里
+// ── 用户身份 ──
+const USER_ID = (() => {
+  let uid = localStorage.getItem('gc_uid');
+  if(!uid){ uid = crypto.randomUUID(); localStorage.setItem('gc_uid', uid); }
+  return uid;
+})();
+
+// ── 显示用户 ID（书架底部，点击复制）──
+(function(){
+  const el = document.getElementById('uidDisplay');
+  if(!el) return;
+  el.textContent = USER_ID.slice(0, 16) + '…';
+  el.addEventListener('click', () => {
+    navigator.clipboard.writeText(USER_ID).then(() => {
+      el.textContent = '✔ 已复制！';
+      el.classList.add('uid-copied');
+      setTimeout(() => {
+        el.textContent = USER_ID.slice(0, 16) + '…';
+        el.classList.remove('uid-copied');
+      }, 2000);
+    }).catch(() => {});
+  });
+})();
+
 let state = {
   sessionId: null,
   topicId: null,
@@ -263,6 +415,34 @@ let state = {
   totalRounds: 0,
   finished: false,
 };
+
+// ── 语音输入 ──
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null, isRecording = false;
+(function initVoice(){
+  if(!SpeechRecognition){ document.getElementById('micBtn').style.display='none'; return; }
+  recognition = new SpeechRecognition();
+  recognition.lang = 'zh-CN'; recognition.interimResults = false; recognition.continuous = false;
+  recognition.onresult = (e) => {
+    document.getElementById('input').value = e.results[0][0].transcript;
+    document.getElementById('input').focus();
+  };
+  recognition.onend = () => stopRecording();
+  recognition.onerror = () => stopRecording();
+})();
+function startRecording(){
+  if(!recognition || isRecording) return; isRecording = true;
+  const b = document.getElementById('micBtn'); b.classList.add('recording'); b.textContent = '🔴';
+  recognition.start();
+}
+function stopRecording(){
+  isRecording = false;
+  const b = document.getElementById('micBtn'); b.classList.remove('recording'); b.textContent = '🎤';
+}
+document.getElementById('micBtn').addEventListener('click', () => {
+  isRecording ? recognition.stop() : startRecording();
+});
+
 const CATEGORIES = {
   "校园关系": ["lie_feng_zhong_de_guang", "hua_kai_you_shi", "you_yi_po_lie"],
   "自我成长": ["zi_wo_ren_tong", "jian_chi_re_ai"],
@@ -338,7 +518,10 @@ function addBubble(role, text){
   b.className = `bubble ${role}`;
   b.textContent = text;
   chat.appendChild(b);
-  chat.scrollTop = chat.scrollHeight;
+  // 平滑滚动到底部
+  requestAnimationFrame(() => {
+    b.scrollIntoView({behavior:'smooth', block:'end'});
+  });
 }
 async function startTopic(topicId, cardEl){
   document.querySelectorAll('.topic-card').forEach(c => c.classList.remove('active'));
@@ -347,7 +530,7 @@ async function startTopic(topicId, cardEl){
   const res = await fetch(`${API_BASE}/api/start`, {
     method:'POST',
     headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({topic_id: topicId})
+    body: JSON.stringify({topic_id: topicId, user_id: USER_ID})
   });
   const data = await res.json();
   state.sessionId = data.session_id;
@@ -361,27 +544,294 @@ async function startTopic(topicId, cardEl){
   addBubble('ai', data.reply);
   document.getElementById('input').disabled = false;
   document.getElementById('sendBtn').disabled = false;
+  document.getElementById('micBtn').disabled = false;
+  document.getElementById('exportBtn').style.display = '';
+  // 欢迎回来提示
+  if(data.returning_user){
+    document.getElementById('topicSubtitle').textContent += ' · 欢迎回来 👋';
+  }
 }
+function showTyping(){
+  const chat = document.getElementById('chat');
+  const el = document.createElement('div');
+  el.className = 'typing-indicator';
+  el.id = 'typingIndicator';
+  el.innerHTML = '<span></span><span></span><span></span>';
+  chat.appendChild(el);
+  chat.scrollTop = chat.scrollHeight;
+}
+function hideTyping(){
+  const el = document.getElementById('typingIndicator');
+  if(el) el.remove();
+}
+
+function celebrate(){
+  const colors = ['#d9a441','#2f4b3c','#e53e3e','#3182ce','#e6c368'];
+  for(let i=0;i<30;i++){
+    const p = document.createElement('div');
+    p.className = 'confetti';
+    p.style.left = Math.random()*100+'%';
+    p.style.top = -(Math.random()*20)+'px';
+    p.style.width = (6+Math.random()*6)+'px';
+    p.style.height = (6+Math.random()*6)+'px';
+    p.style.background = colors[Math.floor(Math.random()*colors.length)];
+    p.style.borderRadius = Math.random()>.5?'50%':'2px';
+    p.style.animationDelay = Math.random()*.5+'s';
+    p.style.animationDuration = (1.5+Math.random()*1.5)+'s';
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 2500);
+  }
+}
+
 async function sendMessage(){
   const input = document.getElementById('input');
   const text = input.value.trim();
   if(!text || !state.sessionId) return;
   addBubble('user', text);
   input.value = '';
-  const res = await fetch(`${API_BASE}/api/chat`, {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({session_id: state.sessionId, message: text})
-  });
-  const data = await res.json();
-  state.round = data.round;
-  state.finished = data.finished;
-  document.getElementById('topicSubtitle').textContent = data.finished
-    ? `已聊完全部 ${data.total_rounds} 章`
-    : `第 ${data.round} / ${data.total_rounds} 章`;
-  renderPath();
-  addBubble('ai', data.reply);
+
+  // 创建空的 AI 气泡
+  const chat = document.getElementById('chat');
+  const hint = chat.querySelector('.empty-hint');
+  if(hint) hint.remove();
+  const aiBubble = document.createElement('div');
+  aiBubble.className = 'bubble ai';
+  aiBubble.id = 'streamingBubble';
+  chat.appendChild(aiBubble);
+
+  // 禁用输入
+  document.getElementById('sendBtn').disabled = true;
+  document.getElementById('input').disabled = true;
+  document.getElementById('micBtn').disabled = true;
+
+  // ── 批量渲染：积累 token，每次 rAF 刷新一次 DOM ──
+  let pending = '';
+  let metaData = null;
+  let rafId = null;
+  let streamDone = false;
+
+  function flushDOM(){
+    if(pending){
+      aiBubble.textContent += pending;
+      pending = '';
+      // 节流滚动：只在有内容更新时滚
+      aiBubble.scrollIntoView({behavior:'instant', block:'end'});
+    }
+    if(streamDone && !rafId){
+      aiBubble.removeAttribute('id');
+      if(metaData){
+        applyMeta(metaData);
+        metaData = null;
+      }
+      finalizeInput();
+    }
+  }
+
+  function scheduleFlush(){
+    if(rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      flushDOM();
+    });
+  }
+
+  function applyMeta(meta){
+    state.round = meta.round;
+    state.finished = meta.finished;
+    document.getElementById('topicSubtitle').textContent = meta.finished
+      ? `已聊完全部 ${meta.total_rounds} 章`
+      : `第 ${meta.round} / ${meta.total_rounds} 章`;
+    renderPath();
+    if(meta.finished && meta.summary){
+      pending = ''; // 先清空 pending
+      showSummary(meta.summary);
+      showSuggestions(meta.suggestions || []);
+      document.getElementById('input').disabled = true;
+      document.getElementById('sendBtn').disabled = true;
+      document.getElementById('micBtn').disabled = true;
+      setTimeout(celebrate, 300);
+    }
+    if(meta.crisis){
+      document.getElementById('input').disabled = false;
+      document.getElementById('sendBtn').disabled = false;
+      document.getElementById('micBtn').disabled = false;
+    }
+  }
+
+  function finalizeInput(){
+    if(!state.finished){
+      document.getElementById('sendBtn').disabled = false;
+      document.getElementById('input').disabled = false;
+      document.getElementById('micBtn').disabled = false;
+      document.getElementById('input').focus();
+    }
+  }
+
+  try{
+    const res = await fetch(`${API_BASE}/api/chat/stream`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({session_id: state.sessionId, message: text, user_id: USER_ID})
+    });
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let raw = '';
+
+    while(true){
+      const {done, value} = await reader.read();
+      if(done){
+        // 处理最后残余的 buffer
+        if(raw.trim()){
+          const lastLines = raw.split('\n').filter(l => l.startsWith('data: '));
+          for(const line of lastLines){
+            const payload = line.slice(6);
+            if(payload === '[DONE]') continue;
+            try{
+              const data = JSON.parse(payload);
+              if(data.token) pending += data.token;
+              else if(data.meta) metaData = data.meta;
+            }catch(e){}
+          }
+        }
+        streamDone = true;
+        scheduleFlush();
+        break;
+      }
+      raw += decoder.decode(value, {stream: true});
+      // SSE: 按 \n\n 分割完整事件
+      const parts = raw.split('\n\n');
+      raw = parts.pop() || ''; // 保留未完成的事件
+      for(const part of parts){
+        const lines = part.split('\n');
+        for(const line of lines){
+          if(!line.startsWith('data: ')) continue;
+          const payload = line.slice(6);
+          if(payload === '[DONE]'){
+            streamDone = true;
+            continue;
+          }
+          try{
+            const data = JSON.parse(payload);
+            if(data.token){
+              pending += data.token;
+              scheduleFlush();
+            }else if(data.meta){
+              metaData = data.meta;
+            }
+          }catch(e){ /* 跳过解析失败的行，不影响后续 */ }
+        }
+      }
+    }
+  }catch(e){
+    aiBubble.textContent = aiBubble.textContent || '（网络出问题了，请重试）';
+    finalizeInput();
+  }
 }
+
+// ── 自定义话题生成 ──
+async function generateCustomTopic(){
+  const input = document.getElementById('customInput');
+  const situation = input.value.trim();
+  if(situation.length < 5){ alert('请多描述一点你的困扰，至少5个字'); return; }
+  document.getElementById('customBtn').disabled = true;
+  document.getElementById('customBtn').textContent = '⏳ 生成中…';
+  try{
+    const res = await fetch(`${API_BASE}/api/generate-topic`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({situation, user_id: USER_ID})
+    });
+    const data = await res.json();
+    if(data.error){ alert(data.error); return; }
+    // 模拟 startTopic 的流程
+    state.sessionId = data.session_id;
+    state.topicId = data.topic_id;
+    state.round = data.round;
+    state.totalRounds = data.total_rounds;
+    state.finished = data.finished;
+    document.getElementById('chat').innerHTML = '';
+    document.getElementById('topicTitle').textContent = data.topic_name;
+    document.getElementById('topicSubtitle').textContent = `AI 为你生成 · 共 ${data.total_rounds} 轮`;
+    renderPath();
+    addBubble('ai', data.reply);
+    document.getElementById('input').disabled = false;
+    document.getElementById('sendBtn').disabled = false;
+    document.getElementById('micBtn').disabled = false;
+    document.getElementById('exportBtn').style.display = '';
+    if(data.returning_user){
+      document.getElementById('topicSubtitle').textContent += ' · 欢迎回来 👋';
+    }
+    input.value = '';
+  }catch(e){
+    alert('生成失败：' + e.message);
+  }
+  document.getElementById('customBtn').disabled = false;
+  document.getElementById('customBtn').textContent = '✨ 生成专属话题';
+}
+document.getElementById('customBtn').onclick = generateCustomTopic;
+document.getElementById('customInput').addEventListener('keydown', e => {
+  if(e.key === 'Enter') generateCustomTopic();
+});
+
+function showSummary(text){
+  const chat = document.getElementById('chat');
+  // 移除旧总结和推荐
+  const old = chat.querySelectorAll('.summary-panel,.suggestions');
+  old.forEach(el => el.remove());
+  const panel = document.createElement('div');
+  panel.className = 'summary-panel';
+  panel.innerHTML = `<div class="summary-title">📝 对话小结</div>${text}`;
+  chat.appendChild(panel);
+  requestAnimationFrame(() => {
+    panel.scrollIntoView({behavior:'smooth', block:'end'});
+  });
+}
+
+function showSuggestions(list){
+  if(!list.length) return;
+  const chat = document.getElementById('chat');
+  const wrap = document.createElement('div');
+  wrap.className = 'suggestions';
+  wrap.innerHTML = '<div class="sug-title">👇 接下来你可以聊聊这些话题</div>';
+  const cards = document.createElement('div');
+  cards.className = 'sug-cards';
+  list.forEach(s => {
+    const btn = document.createElement('button');
+    btn.className = 'sug-card';
+    btn.innerHTML = `<div class="sug-name">${s.name}</div><div class="sug-tags">${s.tags.join(' · ')}</div>`;
+    btn.onclick = () => {
+      const card = findTopicCard(s.id);
+      if(card) card.click();
+    };
+    cards.appendChild(btn);
+  });
+  wrap.appendChild(cards);
+  chat.appendChild(wrap);
+  requestAnimationFrame(() => {
+    wrap.scrollIntoView({behavior:'smooth', block:'end'});
+  });
+}
+
+// 导出对话记录
+function exportChat(){
+  const bubbles = document.querySelectorAll('#chat .bubble');
+  if(!bubbles.length) return;
+  const topic = document.getElementById('topicTitle').textContent;
+  const date = new Date().toLocaleString('zh-CN');
+  let text = `AI成长陪伴 · 对话记录\n话题：${topic}\n导出时间：${date}\n${'='.repeat(40)}\n\n`;
+  bubbles.forEach(b => {
+    const role = b.classList.contains('ai') ? '沈言老师' : '我';
+    text += `【${role}】\n${b.textContent}\n\n`;
+  });
+  const blob = new Blob([text], {type: 'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `对话记录_${topic}_${date.replace(/[/:]/g,'-')}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+document.getElementById('exportBtn').onclick = exportChat;
 document.getElementById('sendBtn').onclick = sendMessage;
 document.getElementById('input').addEventListener('keydown', e => {
   if(e.key === 'Enter') sendMessage();
